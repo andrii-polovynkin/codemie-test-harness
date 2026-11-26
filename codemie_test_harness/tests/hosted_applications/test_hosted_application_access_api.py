@@ -34,6 +34,7 @@ from codemie_test_harness.tests.utils.hosted_application_utils import (
 from codemie_test_harness.tests.utils.hosted_content_utils import (
     HostedContentSession,
 )
+from codemie_test_harness.tests.utils.hosted_cover_utils import wait_for_cover
 
 CAPABILITY = "features:hostedApplications"
 SUSPENSION_REASON = "Security review by an automated test"
@@ -112,10 +113,16 @@ def test_owner_opens_own_new_application(hosted_live_app, hosted_owner):
         is_(False),
         "a new application is private",
     )
+    thumbnail = wait_for_cover(hosted_owner.service, app.id)
     assert_that(
-        hosted_owner.service.get_thumbnail(app.id).status_code,
-        equal_to(204),
-        "the owner reads the thumbnail route; an application without a cover has none",
+        thumbnail.status_code,
+        equal_to(200),
+        "the owner reads the thumbnail route; an application without a cover gets its automatic preview",
+    )
+    assert_that(
+        thumbnail.headers.get("Content-Type"),
+        equal_to("image/jpeg"),
+        "the automatic preview is a JPEG",
     )
     HostedContentSession.open(hosted_owner.service, app.id).should_serve(
         artifact.marker

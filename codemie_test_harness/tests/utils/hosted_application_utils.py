@@ -224,6 +224,24 @@ class HostedApplicationUtils(BaseUtils):
     def activate(self, app_id: str, version_id: str) -> HostedApplication:
         return self.service.activate(app_id, version_id, self.get_app(app_id).etag)
 
+    def select_version(self, app_id: str, version_id: str) -> HostedApplication:
+        """Make an accepted version the working version; the live version is untouched."""
+        return self.service.select_version(
+            app_id, version_id, self.get_app(app_id).etag
+        )
+
+    def upload_cover(
+        self, app_id: str, image: bytes, media_type: str
+    ) -> HostedApplication:
+        """Set the uploaded cover of an application, replacing the current one."""
+        return self.service.upload_cover(
+            app_id, image, media_type, self.get_app(app_id).etag
+        )
+
+    def remove_cover(self, app_id: str) -> HostedApplication:
+        """Remove the uploaded cover of an application."""
+        return self.service.remove_cover(app_id, self.get_app(app_id).etag)
+
     def go_live(
         self, app_id: str, artifact: HostedArtifact, routing_mode: str = "static"
     ) -> HostedApplicationVersion:
