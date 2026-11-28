@@ -151,13 +151,6 @@ def test_category_and_date_range_filters_narrow_the_history(
 
 
 # @case project-history-modal_TC_003
-@pytest.mark.xfail(
-    raises=AssertionError,
-    strict=True,
-    reason="The modal sorts the Category options alphabetically (Account, Budget, "
-    "Members, Settings), while the activity metadata API returns them as Budget, "
-    "Members, Settings, Account; the options should keep the order the API returns",
-)
 @AS_PROJECT_ADMIN
 @pytest.mark.activity
 @pytest.mark.project
