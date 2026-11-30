@@ -62,6 +62,11 @@ NO_COVER_UPLOAD_IDS = ("secret", "server-code")
 NO_COVER_UPLOADS: list[InvalidUpload] = [
     upload for upload in INVALID_UPLOADS if upload.id in NO_COVER_UPLOAD_IDS
 ]
+_missing_upload_ids = set(NO_COVER_UPLOAD_IDS) - {item.id for item in NO_COVER_UPLOADS}
+if _missing_upload_ids:
+    raise RuntimeError(
+        f"INVALID_UPLOADS no longer has the uploads {sorted(_missing_upload_ids)}"
+    )
 
 
 def quoted_sha256(body: bytes) -> str:

@@ -52,6 +52,7 @@ from codemie_test_harness.tests.utils.hosted_cover_utils import (
     should_be_image,
     should_fall_back_to,
     should_have_bundled_or_no_cover,
+    read_cover_repeatedly,
     should_not_be_modified,
     wait_for_cover,
 )
@@ -207,12 +208,12 @@ def test_viewer_sees_active_version_preview_and_manager_sees_selected_version_pr
 
     selected = wait_for_cover(manager.service, world.app_id, other_than=first_etag)
     should_be_automatic_preview(selected)
-    still_live = viewer.service.get_thumbnail(world.app_id)
-    assert_that(
-        still_live.headers["ETag"],
-        equal_to(first_etag),
-        "the viewer still sees the preview of the live version",
-    )
+    for still_live in read_cover_repeatedly(viewer.service, world.app_id):
+        assert_that(
+            still_live.headers.get("ETag"),
+            equal_to(first_etag),
+            "the viewer still sees the preview of the live version on every read",
+        )
     assert_that(
         selected.headers["ETag"],
         is_not(equal_to(first_etag)),
@@ -251,8 +252,14 @@ def test_page_that_renders_nothing_is_accepted_and_has_bundled_image_or_no_cover
         "a page that draws nothing is accepted as usual",
     )
     should_have_bundled_or_no_cover(
-        hosted_owner.service.get_thumbnail(app.id), fallback.served(bundled)
+        wait_for_cover(hosted_owner.service, app.id), fallback.served(bundled)
     )
+    if not fallback.bundled:
+        # Control: a page that draws something gets a preview on this stand, so the missing
+        # cover above is the blank page's doing and not a stand that takes no previews.
+        painted = hosted_owner.apps.create_app(hosted_owner.personal_project)
+        hosted_owner.apps.go_live(painted.id, painted_page_artifact(SECOND_PAGE_COLOR))
+        should_be_automatic_preview(wait_for_cover(hosted_owner.service, painted.id))
 
 
 @pytest.mark.requires_capability(CAPABILITY)
