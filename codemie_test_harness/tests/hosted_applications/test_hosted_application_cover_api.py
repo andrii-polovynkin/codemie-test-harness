@@ -90,6 +90,10 @@ def test_bundled_cover_image_wins_over_automatic_preview(hosted_owner, name):
 
     served = wait_for_cover(hosted_owner.service, app.id, body=bundled)
     should_be_image(served, bundled, PNG_MEDIA_TYPE)
+    unchanged = hosted_owner.service.get_thumbnail(
+        app.id, if_none_match=served.headers["ETag"]
+    )
+    should_not_be_modified(unchanged)
 
 
 @pytest.mark.requires_capability(CAPABILITY)
