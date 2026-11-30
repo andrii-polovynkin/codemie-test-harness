@@ -494,6 +494,142 @@ class TestGitLabWebhookEventFilter:
         assert_that(response.status_code, equal_to(401))
 
 
+# Grounding: codemie src/codemie/triggers/bindings/webhook.py — the detail
+# constants (lines 89-90), verify_security_header ordering (provider check,
+# then legacy header, then rejection of an unmatched secret, lines 291-310),
+# _verify_legacy_header (line 491) and _reject_unmatched_secret (line 528).
+_UNVERIFIED_REQUEST_DETAIL = (
+    "Webhook secret configured but request could not be verified"
+)
+_INVALID_SECURITY_HEADER_DETAIL = "Invalid security header"
+_WEBHOOK_INVOKED_MESSAGE = "Webhook invoked successfully"
+_LEGACY_HEADER_NAME = "X-Autotest-Webhook-Key"
+_PROVIDER_SECRET_KEYS = {
+    "gitlab": "gitlab_webhook_token",
+    "github": "github_webhook_secret",
+}
+
+# (provider, legacy header sent, expected status, response field, expected text)
+# legacy header sent: None = no legacy header configured or sent,
+# "valid" / "wrong" = legacy header configured and sent with that value.
+_SECRET_WITHOUT_PROVIDER_HEADERS_CASES = [
+    pytest.param(
+        "gitlab",
+        None,
+        401,
+        "detail",
+        _UNVERIFIED_REQUEST_DETAIL,
+        id="gitlab-token-no-legacy-header",
+    ),
+    pytest.param(
+        "github",
+        None,
+        401,
+        "detail",
+        _UNVERIFIED_REQUEST_DETAIL,
+        id="github-secret-no-legacy-header",
+    ),
+    pytest.param(
+        "gitlab",
+        "valid",
+        200,
+        "message",
+        _WEBHOOK_INVOKED_MESSAGE,
+        id="gitlab-token-valid-legacy-header",
+    ),
+    pytest.param(
+        "github",
+        "valid",
+        200,
+        "message",
+        _WEBHOOK_INVOKED_MESSAGE,
+        id="github-secret-valid-legacy-header",
+    ),
+    pytest.param(
+        "gitlab",
+        "wrong",
+        401,
+        "detail",
+        _INVALID_SECURITY_HEADER_DETAIL,
+        id="gitlab-token-wrong-legacy-header",
+    ),
+    pytest.param(
+        "github",
+        "wrong",
+        401,
+        "detail",
+        _INVALID_SECURITY_HEADER_DETAIL,
+        id="github-secret-wrong-legacy-header",
+    ),
+]
+
+
+class TestWebhookSecretWithoutProviderHeaders:
+    """A webhook with a GitLab token or GitHub secret configured must not
+    dispatch a request that omits the provider headers, unless the request
+    carries the valid legacy security header configured on the same webhook."""
+
+    # @case webhook-secret-header-omission-bypass_TC_001
+    @pytest.mark.webhook
+    @pytest.mark.api
+    @pytest.mark.parametrize(
+        "provider,legacy_header,expected_status,response_field,expected_text",
+        _SECRET_WITHOUT_PROVIDER_HEADERS_CASES,
+    )
+    def test_request_without_provider_headers_needs_valid_legacy_header(
+        self,
+        assistant,
+        webhook_integration,
+        webhook_utils,
+        conversation_utils,
+        provider,
+        legacy_header,
+        expected_status,
+        response_field,
+        expected_text,
+    ):
+        _assistant = assistant()
+        webhook_id = get_random_name()
+        legacy_value = get_random_name()
+
+        extra_credentials = {_PROVIDER_SECRET_KEYS[provider]: get_random_name()}
+        request_headers = {}
+        if legacy_header is not None:
+            extra_credentials["secure_header_name"] = _LEGACY_HEADER_NAME
+            extra_credentials["secure_header_value"] = legacy_value
+            request_headers[_LEGACY_HEADER_NAME] = (
+                legacy_value if legacy_header == "valid" else get_random_name()
+            )
+
+        webhook_integration(
+            webhook_id,
+            "assistant",
+            _assistant.id,
+            extra_credentials=extra_credentials,
+        )
+
+        # No X-Gitlab-*, X-GitHub-* or X-Hub-Signature header is sent.
+        response = webhook_utils.trigger_webhook(
+            webhook_id,
+            data={"message": f"Secret verification check for {webhook_id}"},
+            extra_headers=request_headers,
+        )
+
+        assert_that(response.status_code, equal_to(expected_status))
+        assert_that(response.json()[response_field], equal_to(expected_text))
+
+        if expected_status == 200:
+            wait_for_entity(
+                lambda: conversation_utils.list_conversations(),
+                entity_name=f"Webhook: {_assistant.id}",
+            )
+        else:
+            conversations = conversation_utils.get_conversation_by_assistant_id(
+                _assistant.id
+            )
+            assert_that(conversations, has_length(0))
+
+
 @pytest.mark.webhook
 @pytest.mark.api
 class TestMicrosoftGraphWebhookValidation:

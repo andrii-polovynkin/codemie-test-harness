@@ -20,8 +20,15 @@ from codemie_test_harness.tests.utils.base_utils import BaseUtils, get_random_na
 class WebhookUtils(BaseUtils):
     """Utility class for webhook operations in CodeMie test harness."""
 
-    def trigger_webhook(self, webhook_id: str, data: Dict[str, Any] = None):
-        return self.client.webhook.trigger(webhook_id, data)
+    def trigger_webhook(
+        self,
+        webhook_id: str,
+        data: Dict[str, Any] = None,
+        extra_headers: Dict[str, str] = None,
+    ):
+        return self.client.webhook.trigger(
+            webhook_id, data, extra_headers=extra_headers
+        )
 
     def simulate_msgraph_validation(self, webhook_id: str, validation_token: str):
         return self.client.webhook.validate_msgraph_subscription(
