@@ -23,7 +23,7 @@ in the Create/Edit Assistant page, including:
 """
 
 import re
-from playwright.sync_api import Locator, expect
+from playwright.sync_api import Locator, TimeoutError as PlaywrightTimeoutError, expect
 from reportportal_client import step
 
 from codemie_test_harness.tests.ui.pageobject.base_page import BasePage
@@ -972,9 +972,14 @@ class MCPServersSection(BasePage):
         return self.page.get_by_role("button", name=f"More options {server_name}")
 
     @property
+    def mcp_server_card_menu(self) -> Locator:
+        """Menu ("Options") a configured MCP server card's kebab opens."""
+        return self.page.get_by_role("menu", name="Options")
+
+    @property
     def mcp_server_edit_menu_item(self) -> Locator:
         """ "Edit" item of a configured MCP server card's menu."""
-        return self.page.get_by_role("menuitem", name="Edit")
+        return self.mcp_server_card_menu.get_by_role("menuitem", name="Edit")
 
     @property
     def mcp_config_test_success_status(self) -> Locator:
@@ -992,9 +997,26 @@ class MCPServersSection(BasePage):
 
     @step
     def open_configured_mcp_server_editor(self, server_name: str):
-        """Open the MCP dialog of a configured server through its card menu (Edit)."""
-        self.configured_mcp_server_menu_button(server_name).click()
-        self.mcp_server_edit_menu_item.click()
+        """Open the MCP dialog of a configured server through its card menu (Edit).
+
+        The card re-renders once after the MCP Servers accordion expands, and that
+        re-render closes a menu opened during it. So the kebab is clicked only once
+        the card is visible, and the menu is opened again when the re-render closed
+        it before Edit could be clicked. The dialog must open either way.
+        """
+        menu_button = self.configured_mcp_server_menu_button(server_name)
+        expect(menu_button).to_be_visible()
+        attempts = 3
+        for attempt in range(1, attempts + 1):
+            if menu_button.get_attribute("aria-expanded") != "true":
+                menu_button.click()
+            try:
+                expect(self.mcp_server_card_menu).to_be_visible(timeout=5000)
+                self.mcp_server_edit_menu_item.click(timeout=5000)
+                break
+            except (AssertionError, PlaywrightTimeoutError):
+                if attempt == attempts:
+                    raise
         expect(self.mcp_config_json_textarea).to_be_visible()
         return self
 
