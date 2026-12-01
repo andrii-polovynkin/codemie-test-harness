@@ -32,7 +32,7 @@ Default project: the users list marks the stored default inside the Projects cel
 """
 
 import re
-from urllib.parse import quote
+from urllib.parse import quote, quote_plus
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
@@ -751,4 +751,48 @@ class UserManagementPage(BasePage):
         expect(self.empty_list_cell).to_be_visible(timeout=30000)
         expect(self.page.get_by_text("Not found", exact=True)).to_have_count(0)
         self.toast.should_not_show(variants=("error",))
+        return self
+
+    @step
+    def should_be_open(self):
+        """Assert the browser is on the Users management page: the URL path is `PATH` and the
+        'Users management' heading is shown (not the 'Not found' page)."""
+        expect(self.page).to_have_url(
+            re.compile(re.escape(self.PATH) + r"/?(\?.*)?$"), timeout=15000
+        )
+        expect(self.page_heading).to_be_visible(timeout=15000)
+        expect(self.page.get_by_text("Not found", exact=True)).to_have_count(0)
+        return self
+
+    @step
+    def should_be_searched_for_member(self, accepted_terms: list[str], email: str):
+        """Assert the page was opened filtered by one member: the URL query is
+        `?search=<term>` and the search box holds that term, where the term is one of
+        `accepted_terms` (the member's name, e-mail or username, whichever the app sent),
+        and the member's row (by e-mail) is listed. Nothing is typed into the search box."""
+        terms = sorted({term for term in accepted_terms if term})
+        encoded = sorted(
+            {quote_plus(term, safe=safe) for term in terms for safe in ("", "@")}
+        )
+        expect(self.page).to_have_url(
+            re.compile(
+                re.escape(self.PATH)
+                + r"/?\?search=(?:"
+                + "|".join(re.escape(value) for value in encoded)
+                + r")(&.*)?$"
+            ),
+            timeout=15000,
+        )
+        expect(self.page_heading).to_be_visible(timeout=15000)
+        expect(self.search_input).to_have_value(
+            re.compile("^(?:" + "|".join(re.escape(term) for term in terms) + ")$"),
+            timeout=15000,
+        )
+        expect(self._user_row(email)).to_have_count(1, timeout=15000)
+        return self
+
+    @step
+    def should_not_show_unavailable_message(self, message: str):
+        """Assert the 'Users Management is unavailable' message is not shown anywhere."""
+        expect(self.page.get_by_text(message)).to_have_count(0)
         return self

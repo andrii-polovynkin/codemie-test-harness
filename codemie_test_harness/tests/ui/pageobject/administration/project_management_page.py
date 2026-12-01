@@ -167,6 +167,16 @@ class ProjectManagementPage(BasePage):
         return self
 
     @step
+    def view_project(self, project_name: str):
+        """Open the project's row action menu and choose 'View' (the exact item, not
+        'View analytics')."""
+        self.open_row_action_menu(project_name)
+        view_item = self._action_menu.get_by_role("menuitem", name="View", exact=True)
+        expect(view_item).to_be_visible(timeout=5000)
+        view_item.click()
+        return self
+
+    @step
     def click_edit_project(self, project_name: str):
         """Search for a project, open its action menu, and click Edit."""
         self.open_row_action_menu(project_name)

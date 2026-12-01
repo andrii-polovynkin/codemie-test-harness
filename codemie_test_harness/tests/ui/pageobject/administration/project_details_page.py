@@ -404,6 +404,22 @@ class ProjectDetailsPage(BasePage):
     # ── Assertions ────────────────────────────────────────────────────────────
 
     @step
+    def open_member_details(self, email: str):
+        """On the Members tab, open the row action menu of the member with this e-mail and
+        choose 'Details'."""
+        menu_button = self.member_row(email).get_by_role(
+            "button", name=re.compile(r"^More options")
+        )
+        expect(menu_button).to_be_visible(timeout=15000)
+        menu_button.click()
+        details_item = self.page.get_by_role("menu", name="Options").get_by_role(
+            "menuitem", name="Details", exact=True
+        )
+        expect(details_item).to_be_visible(timeout=5000)
+        details_item.click()
+        return self
+
+    @step
     def should_be_on_project_details_page(self, project_name: str):
         """Verify the browser is on the correct project detail URL.
 

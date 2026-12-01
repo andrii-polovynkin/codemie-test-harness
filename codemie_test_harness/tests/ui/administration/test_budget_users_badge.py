@@ -166,6 +166,8 @@ def test_users_badge_arrival_is_not_narrowed_by_a_saved_project_filter(
     [
         pytest.param("cli_auditor", False, id="auditor - hidden"),
         pytest.param("admin", True, id="admin - shown"),
+        # @case remove-user-management-feature-flag_TC_014
+        pytest.param("maintainer", True, id="maintainer - shown"),
     ],
     indirect=["acting_credentials"],
 )

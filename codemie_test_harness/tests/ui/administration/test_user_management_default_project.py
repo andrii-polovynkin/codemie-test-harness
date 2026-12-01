@@ -33,8 +33,15 @@ State is seeded and verified through the SDK; the browser only drives what a tes
 import pytest
 from hamcrest import assert_that, contains_exactly, has_item, not_
 
+from codemie_test_harness.tests.ui.pageobject.administration.settings_sidebar_page import (
+    SettingsSidebarPage,
+)
 from codemie_test_harness.tests.ui.pageobject.administration.user_management_page import (
     UserManagementPage,
+)
+from codemie_test_harness.tests.ui.test_data.auditor_test_data import (
+    SIDEBAR_ITEM_PROJECTS,
+    SIDEBAR_ITEM_USERS,
 )
 
 
@@ -265,3 +272,50 @@ def test_user_details_popup_shows_mixed_case_personal_project_as_default(
 
     users_page.should_see_single_project_in_details(email)
     users_page.should_see_default_selected_only_for(email)
+
+
+# @case remove-user-management-feature-flag_TC_001
+@pytest.mark.user
+@pytest.mark.oss_standalone
+@pytest.mark.parametrize(
+    "acting_credentials",
+    [
+        pytest.param("admin_user", id="admin"),
+        pytest.param("maintainer", id="maintainer"),
+    ],
+    indirect=True,
+)
+@pytest.mark.ui
+def test_users_management_tab_is_shown_and_opens_the_page_for_admin_and_maintainer(
+    page,
+):
+    """Settings lists the 'Users management' tab for a platform admin and for a maintainer,
+    with no feature flag involved, and the tab opens the Users management page
+    (/settings/administration/users)."""
+    sidebar = SettingsSidebarPage(page).navigate_to()
+    sidebar.should_see_sidebar_item(SIDEBAR_ITEM_USERS)
+
+    sidebar.open_sidebar_item(SIDEBAR_ITEM_USERS)
+
+    UserManagementPage(page).should_be_open()
+
+
+# @case remove-user-management-feature-flag_TC_003
+@pytest.mark.user
+@pytest.mark.oss_standalone
+@pytest.mark.parametrize(
+    "acting_credentials",
+    [
+        pytest.param("plain_user", id="plain user"),
+        pytest.param("project_admin_member", id="project admin"),
+    ],
+    indirect=True,
+)
+@pytest.mark.ui
+def test_users_management_tab_is_hidden_without_admin_maintainer_or_auditor_role(page):
+    """A user without the Admin, Maintainer or Auditor role (a plain user, a project admin)
+    sees 'Projects management' in Settings but no 'Users management' tab."""
+    sidebar = SettingsSidebarPage(page).navigate_to()
+
+    sidebar.should_see_sidebar_item(SIDEBAR_ITEM_PROJECTS)
+    sidebar.should_not_see_sidebar_item(SIDEBAR_ITEM_USERS)

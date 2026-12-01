@@ -338,6 +338,14 @@ class AssistantViewPage:
     # --------------------------
 
     @step
+    def open_by_id(self, assistant_id: str):
+        """Open the details page of an assistant by its id (/assistants/<id>), the route the
+        app keeps next to the readable /assistants/<project>/<slug> one."""
+        self.page.goto(f"/assistants/{assistant_id}")
+        expect(self.page_title).to_be_visible(timeout=15000)
+        return self
+
+    @step
     def should_have_pinned_title(self, expected_name: str):
         """Verify the pinned assistant name subtitle under 'Assistant Details' heading."""
         expect(self.pinned_assistant_title).to_be_visible()

@@ -32,7 +32,16 @@ from codemie_test_harness.tests.ui.pageobject.base_page import BasePage
 class SettingsSidebarPage(BasePage):
     """Settings sidebar shared component — Administration navigation items."""
 
+    # The Settings page itself: '/settings/administration' alone is not a page, the
+    # sidebar with the Administration items is rendered on the profile tab.
+    PATH = "/settings/profile"
+
     # ── Locators ──────────────────────────────────────────────────────────────
+
+    @property
+    def settings_heading(self):
+        """'Settings' heading at the top of the sidebar."""
+        return self.page.get_by_role("heading", name="Settings", exact=True, level=2)
 
     @property
     def administration_section_button(self):
@@ -69,6 +78,20 @@ class SettingsSidebarPage(BasePage):
         return self.page.get_by_role("button", name=item_name)
 
     # ── Actions ───────────────────────────────────────────────────────────────
+
+    @step
+    def navigate_to(self):
+        """Open the Settings page and wait for its sidebar."""
+        self.page.goto(self.PATH)
+        expect(self.settings_heading).to_be_visible(timeout=15000)
+        return self
+
+    @step
+    def open_sidebar_item(self, item: str):
+        """Click a named sidebar item, e.g. 'Users management'."""
+        expect(self._sidebar_item(item)).to_be_visible(timeout=10000)
+        self._sidebar_item(item).click()
+        return self
 
     @step
     def expand_administration_section(self):

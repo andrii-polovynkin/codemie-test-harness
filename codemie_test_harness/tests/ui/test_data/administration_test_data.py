@@ -29,6 +29,14 @@ MARKER_OVERRIDDEN = "Overridden"
 COMPONENT_ID_CHAT_DISCLAIMER = "chatDisclaimer"
 
 
+# ── Project member 'Details' action ───────────────────────────────────────────
+# Message the app showed instead of opening Users management while the user-management
+# feature flag existed (ProjectMembersManager.tsx); it must no longer appear.
+USERS_MANAGEMENT_UNAVAILABLE_MESSAGE = (
+    "Users Management is unavailable in this environment"
+)
+
+
 @dataclass
 class DisclaimerFormData:
     """Form input data for the Customer Configuration admin page."""

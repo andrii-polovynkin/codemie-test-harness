@@ -35,6 +35,12 @@ from codemie_test_harness.tests.ui.pageobject.administration.project_details_pag
 from codemie_test_harness.tests.ui.pageobject.administration.project_management_page import (
     ProjectManagementPage,
 )
+from codemie_test_harness.tests.ui.pageobject.administration.user_management_page import (
+    UserManagementPage,
+)
+from codemie_test_harness.tests.ui.test_data.administration_test_data import (
+    USERS_MANAGEMENT_UNAVAILABLE_MESSAGE,
+)
 
 
 @pytest.mark.ui
@@ -244,3 +250,50 @@ def test_project_admin_without_platform_role_users_link_opens_members_tab(
     projects_page.click_users_badge(target)
 
     ProjectDetailsPage(page).should_be_on_members_tab(target)
+
+
+# @case remove-user-management-feature-flag_TC_005
+@pytest.mark.prod_regression
+@pytest.mark.project
+@pytest.mark.oss_standalone
+@pytest.mark.ui
+def test_view_row_action_opens_project_details(page, project):
+    """The row actions menu of the full projects table offers 'View' with no feature flag
+    involved; choosing it opens the project's details page
+    (/settings/administration/projects/<project name>) on the Overview tab."""
+    created = project()
+    projects_page = ProjectManagementPage(page).navigate_to()
+    projects_page.should_list_project(created.name)
+
+    projects_page.view_project(created.name)
+
+    ProjectDetailsPage(page).should_be_on_overview_tab(created.name)
+
+
+# @case remove-user-management-feature-flag_TC_007
+@pytest.mark.prod_regression
+@pytest.mark.project
+@pytest.mark.oss_standalone
+@pytest.mark.ui
+def test_member_details_opens_users_management_filtered_by_that_member(
+    page, project_utils, user_utils, platform_user, project
+):
+    """'Details' on a project member opens Users management filtered by that member
+    (?search=<name, e-mail or username>) and lists the member, instead of the old
+    'Users Management is unavailable in this environment' message."""
+    created = project()
+    project_utils.assign_user_to_project(
+        created.name, platform_user.user_id, is_project_admin=False
+    )
+    project_utils.wait_for_project_member(created.name, platform_user.user_id)
+    member = user_utils.get_admin_user(platform_user.user_id)
+    details_page = ProjectDetailsPage(page).navigate_to_members(created.name)
+    details_page.should_list_member(platform_user.email)
+
+    details_page.open_member_details(platform_user.email)
+
+    users_page = UserManagementPage(page)
+    users_page.should_be_searched_for_member(
+        [member.name, member.email, member.username], platform_user.email
+    )
+    users_page.should_not_show_unavailable_message(USERS_MANAGEMENT_UNAVAILABLE_MESSAGE)
