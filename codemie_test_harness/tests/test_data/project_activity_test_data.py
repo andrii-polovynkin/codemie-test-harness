@@ -19,7 +19,7 @@ import uuid
 # Raised for a caller who may not read the trail, an unknown project and a personal project alike.
 PROJECT_ACTIVITY_NOT_FOUND_MESSAGE = "Project activity history not found"
 
-PROJECT_ACTIVITY_CATEGORIES = ["Budget", "Members", "Settings", "Account"]
+PROJECT_ACTIVITY_CATEGORIES = ["Account", "Budget", "Members", "Settings"]
 
 # event_type -> (label, category), the backend's activity taxonomy for the events the tests create.
 EVENT_TAXONOMY = {
