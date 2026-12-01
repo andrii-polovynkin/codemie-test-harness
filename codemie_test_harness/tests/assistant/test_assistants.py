@@ -50,6 +50,12 @@ from codemie_test_harness.tests.test_data.file_test_data import (
     file_test_data,
     RESPONSE_FOR_TWO_FILES_UPLOADED,
 )
+from codemie_test_harness.tests.test_data.mcp_secret_masking_test_data import (
+    MASK,
+    SENSITIVE_VARIABLE_QUESTION,
+    SENSITIVE_VARIABLE_SYSTEM_PROMPT,
+    build_sensitive_prompt_variable,
+)
 from codemie_test_harness.tests.test_data.output_schema_test_data import output_schema
 from codemie_test_harness.tests.utils.base_utils import (
     get_random_name,
@@ -601,3 +607,29 @@ def test_docx_tool_extended_functionality(
 
     assert_tool_triggered(Default.DOCX_TOOL, triggered_tools)
     similarity_check.check_similarity(response, expected_response)
+
+
+@pytest.mark.assistant
+@pytest.mark.api
+def test_detail_masks_sensitive_prompt_variable_and_chat_uses_stored_value(
+    assistant_factory, assistant_utils
+):
+    # @case assistant-responses-return-inline-mcp_TC_017
+    variable = build_sensitive_prompt_variable()
+    created = assistant_factory.create(
+        system_prompt=SENSITIVE_VARIABLE_SYSTEM_PROMPT, prompt_variables=[variable]
+    )
+
+    detail = assistant_utils.get_assistant_by_id(created.id)
+
+    assert_that(
+        [(entry.key, entry.default_value) for entry in detail.prompt_variables or []],
+        equal_to([(variable.key, MASK)]),
+        "the detail must mask the sensitive prompt variable",
+    )
+    answer = assistant_utils.ask_assistant(created, SENSITIVE_VARIABLE_QUESTION)
+    assert_that(
+        answer,
+        contains_string(variable.default_value),
+        "the chat must use the stored value of the sensitive variable",
+    )

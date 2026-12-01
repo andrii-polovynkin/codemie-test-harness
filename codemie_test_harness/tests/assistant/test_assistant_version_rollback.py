@@ -22,12 +22,34 @@ live against the backend's raw, unparsed response.
 """
 
 import pytest
-from hamcrest import assert_that, equal_to, has_length
+from hamcrest import (
+    all_of,
+    assert_that,
+    contains_string,
+    equal_to,
+    has_key,
+    has_length,
+    is_not,
+    only_contains,
+)
 
 from codemie_sdk.models.assistant import AssistantUpdateRequest
 from codemie_sdk.models.mcp_config import MCPConfigUpdateRequest
+from codemie_test_harness.tests.enums.tools import CliMcpServer
 from codemie_test_harness.tests.test_data.mcp_link_test_data import link_server
-from codemie_test_harness.tests.utils.base_utils import get_random_name
+from codemie_test_harness.tests.test_data.mcp_secret_masking_test_data import (
+    CLI_LS_ENTRIES,
+    CLI_LS_PROMPT,
+    CLI_OTHER_ALLOWED_DIR,
+    build_cli_server,
+    masked_env,
+    with_allowed_dir,
+)
+from codemie_test_harness.tests.utils.base_utils import (
+    assert_tool_triggered,
+    get_random_name,
+)
+from codemie_test_harness.tests.utils.mcp_secret_utils import find_server
 
 # The version created at assistant creation time, before the "save a new version"
 # step below creates version 2. It is the target of every rollback in this file.
@@ -105,3 +127,47 @@ def test_rollback_disables_and_reports_unavailable_link(
         entry for entry in restored.mcp_servers if entry.mcp_config_id == config.id
     )
     assert_that(restored_server.enabled, equal_to(expected_reason is None))
+
+
+@pytest.mark.assistant
+@pytest.mark.mcp
+@pytest.mark.api
+def test_rollback_after_masked_reads_restores_stored_mcp_secrets(
+    assistant_factory, assistant_utils
+):
+    # @case assistant-responses-return-inline-mcp_TC_012
+    server = build_cli_server()
+    created = assistant_factory.create(mcp_servers=[server])
+    full_created = assistant_utils.get_assistant_by_id(created.id)
+    # Version 2 runs the CLI server in another directory, with real values.
+    assistant_utils.resave_assistant(
+        full_created, mcp_servers=[with_allowed_dir(server, CLI_OTHER_ALLOWED_DIR)]
+    )
+    read_versions = [
+        assistant_utils.get_assistant_version(created.id, number)
+        for number in (_INITIAL_VERSION_NUMBER, _INITIAL_VERSION_NUMBER + 1)
+    ]
+    assert_that(
+        [find_server(v.mcp_servers, server.name).config.env for v in read_versions],
+        only_contains(equal_to(masked_env(server))),
+        "both versions must be read with the env masked",
+    )
+
+    response = assistant_utils.rollback_to_version(created.id, _INITIAL_VERSION_NUMBER)
+
+    assert_that(
+        response,
+        is_not(has_key("_rollback_fallback")),
+        "the rollback route itself must succeed, not the SDK's update fallback",
+    )
+    # cli-mcp-server cannot start with a masked ALLOWED_DIR; a listing of version 1's
+    # ALLOWED_DIR shows the rollback restored its real stored values.
+    answer, triggered_tools = assistant_utils.ask_assistant(
+        created, CLI_LS_PROMPT, minimal_response=False
+    )
+    assert_tool_triggered(CliMcpServer.RUN_COMMAND, triggered_tools)
+    assert_that(
+        answer,
+        all_of(*[contains_string(entry) for entry in CLI_LS_ENTRIES]),
+        "the CLI tool must list version 1's ALLOWED_DIR",
+    )

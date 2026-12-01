@@ -76,6 +76,7 @@ class MarketplaceSubmission:
     categories: List[str] = field(default_factory=list)
     conversation_starters: List[str] = field(default_factory=list)
     mcp_servers: List[MCPServerDetails] = field(default_factory=list)
+    assistant_ids: List[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -107,12 +108,14 @@ def build_marketplace_submission(
     name: Optional[str] = None,
     categories: Optional[List[str]] = None,
     mcp_servers: Optional[List[MCPServerDetails]] = None,
+    assistant_ids: Optional[List[str]] = None,
 ) -> MarketplaceSubmission:
     """A submission with a unique name and content that clears the stand's core gates.
 
     The description reaches ``description_min`` and the system prompt reaches both
     ``system_prompt_min`` and ``substance_prompt_alt_min``, whatever their values.
-    ``mcp_servers`` defaults to none, so existing callers are unaffected.
+    ``mcp_servers`` and ``assistant_ids`` (sub-assistants) default to none, so existing
+    callers are unaffected.
     """
     prompt_minimum = max(gates.system_prompt_min, gates.substance_prompt_alt_min)
     return MarketplaceSubmission(
@@ -126,6 +129,7 @@ def build_marketplace_submission(
         categories=list(categories or [COMPLETE_CATEGORIES]),
         conversation_starters=list(GOOD_CONVERSATION_STARTERS),
         mcp_servers=list(mcp_servers or []),
+        assistant_ids=list(assistant_ids or []),
     )
 
 

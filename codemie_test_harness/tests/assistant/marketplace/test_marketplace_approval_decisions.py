@@ -50,9 +50,14 @@ from codemie_test_harness.tests.test_data.marketplace_approval_gate_test_data im
     build_marketplace_submission,
 )
 from codemie_test_harness.tests.test_data.mcp_link_test_data import link_server
+from codemie_test_harness.tests.test_data.mcp_secret_masking_test_data import (
+    build_cli_server,
+    masked_env,
+)
 from codemie_test_harness.tests.utils.marketplace_management_utils import (
     poll_marketplace_listing,
 )
+from codemie_test_harness.tests.utils.mcp_secret_utils import find_server
 
 
 @pytest.mark.marketplace
@@ -466,4 +471,31 @@ def test_moderation_decision_leaves_mcp_servers_unchanged(
             [(server.name, server.mcp_config_id, server.enabled) for server in before]
         ),
         "a moderation decision must not change the assistant's mcp_servers",
+    )
+
+
+@pytest.mark.marketplace
+@pytest.mark.assistant
+@pytest.mark.mcp
+@pytest.mark.api
+def test_masked_resave_of_approved_assistant_keeps_it_approved(
+    approved_assistant, marketplace_submitter, marketplace_management_utils
+):
+    # @case assistant-responses-return-inline-mcp_TC_004
+    server = build_cli_server()
+    approved = approved_assistant(mcp_servers=[server])
+    full = marketplace_submitter.assistant_utils.get_assistant_by_id(approved.id)
+    assert_that(
+        find_server(full.mcp_servers, server.name).config.env,
+        equal_to(masked_env(server)),
+        "the owner's read must return the env masked",
+    )
+
+    # The masks go back unchanged with the same destination: nothing is reconfigured.
+    marketplace_submitter.assistant_utils.resave_assistant(full)
+
+    assert_that(
+        marketplace_management_utils.get_detail(approved.id).marketplace_status,
+        equal_to(APPROVED),
+        "a masked save that changes nothing must not send the assistant back to review",
     )

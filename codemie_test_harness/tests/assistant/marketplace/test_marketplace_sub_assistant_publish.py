@@ -20,21 +20,38 @@ closing the gap where publish could write MCP data with no catalog check.
 """
 
 import pytest
-from hamcrest import assert_that, equal_to, has_length
+from hamcrest import all_of, assert_that, contains_string, equal_to, has_length
 from requests import HTTPError
 
 from codemie_sdk.models.assistant import (
     AssistantUpdateRequest,
     SubAssistantPublishSettings,
 )
+from codemie_test_harness.tests.enums.tools import CliMcpServer
 from codemie_test_harness.tests.test_data.marketplace_approval_gate_test_data import (
+    PENDING_REVIEW,
     build_marketplace_submission,
 )
 from codemie_test_harness.tests.test_data.mcp_link_test_data import (
     catalog_unavailable_message,
     link_server,
 )
-from codemie_test_harness.tests.utils.base_utils import get_random_name
+from codemie_test_harness.tests.test_data.mcp_secret_masking_test_data import (
+    CLI_LS_ENTRIES,
+    CLI_LS_PROMPT,
+    SUB_ASSISTANT_PUBLISH_REJECTIONS,
+    build_cli_server,
+    build_sub_assistant_server,
+)
+from codemie_test_harness.tests.utils.base_utils import (
+    assert_tool_triggered,
+    get_random_name,
+)
+from codemie_test_harness.tests.utils.mcp_secret_utils import (
+    assert_masked_secrets_error,
+    destination_view,
+    find_server,
+)
 
 
 @pytest.mark.marketplace
@@ -110,3 +127,90 @@ def test_publish_rejects_unavailable_sub_assistant_mcp_link(
     # is still the empty list this test set above.
     stored_sub = assistant_utils.get_assistant_by_id(sub.id)
     assert_that(stored_sub.mcp_servers, has_length(0))
+
+
+@pytest.mark.marketplace
+@pytest.mark.assistant
+@pytest.mark.mcp
+@pytest.mark.api
+@pytest.mark.parametrize(
+    "sub_assistant_factory",
+    [
+        pytest.param("pending_assistant", id="sub_pending"),
+        pytest.param("approved_assistant", id="sub_approved"),
+    ],
+)
+def test_parent_publish_with_masked_sub_assistant_settings_keeps_stored_secrets(
+    request, marketplace_submitter, draft_assistant, sub_assistant_factory
+):
+    # @case assistant-responses-return-inline-mcp_TC_008
+    server = build_cli_server()
+    sub = request.getfixturevalue(sub_assistant_factory)(mcp_servers=[server])
+    masked_servers = marketplace_submitter.assistant_utils.get_assistant_by_id(
+        sub.id
+    ).mcp_servers
+    parent = draft_assistant(assistant_ids=[sub.id])
+
+    # The settings carry the sub-assistant's servers as read: masked, same destination.
+    response = marketplace_submitter.management.publish(
+        parent.id,
+        parent.categories,
+        sub_assistants_settings=[
+            SubAssistantPublishSettings(assistant_id=sub.id, mcp_servers=masked_servers)
+        ],
+    )
+
+    assert_that(
+        response["marketplace_status"],
+        equal_to(PENDING_REVIEW),
+        "the publish must be accepted (no 409 for the reviewed sub-assistant)",
+    )
+    # cli-mcp-server cannot start with a masked ALLOWED_DIR; a listing of ALLOWED_DIR
+    # shows the sub-assistant kept its stored values.
+    answer, triggered_tools = marketplace_submitter.assistant_utils.ask_assistant(
+        sub, CLI_LS_PROMPT, minimal_response=False
+    )
+    assert_tool_triggered(CliMcpServer.RUN_COMMAND, triggered_tools)
+    assert_that(
+        answer,
+        all_of(*[contains_string(entry) for entry in CLI_LS_ENTRIES]),
+        "the sub-assistant's CLI tool must list ALLOWED_DIR with its stored env values",
+    )
+
+
+@pytest.mark.marketplace
+@pytest.mark.assistant
+@pytest.mark.mcp
+@pytest.mark.api
+@pytest.mark.parametrize("change, masked_fields", SUB_ASSISTANT_PUBLISH_REJECTIONS)
+def test_parent_publish_with_unresolvable_sub_assistant_mask_is_refused(
+    marketplace_submitter, draft_assistant, change, masked_fields
+):
+    # @case assistant-responses-return-inline-mcp_TC_009
+    server = build_sub_assistant_server()
+    sub = draft_assistant(mcp_servers=[server])
+    before = marketplace_submitter.assistant_utils.get_assistant_by_id(sub.id)
+    sent = change(find_server(before.mcp_servers, server.name), None)
+    parent = draft_assistant(assistant_ids=[sub.id])
+
+    with pytest.raises(HTTPError) as exc_info:
+        marketplace_submitter.management.publish(
+            parent.id,
+            parent.categories,
+            sub_assistants_settings=[
+                SubAssistantPublishSettings(assistant_id=sub.id, mcp_servers=[sent])
+            ],
+        )
+
+    assert_masked_secrets_error(
+        exc_info.value.response,
+        server.name,
+        masked_fields,
+        prefix=f"Sub-assistant '{sub.name}' ({sub.id}): ",
+    )
+    after = marketplace_submitter.assistant_utils.get_assistant_by_id(sub.id)
+    assert_that(
+        [destination_view(stored) for stored in after.mcp_servers],
+        equal_to([destination_view(stored) for stored in before.mcp_servers]),
+        "a refused publish must leave the sub-assistant's server as it was",
+    )

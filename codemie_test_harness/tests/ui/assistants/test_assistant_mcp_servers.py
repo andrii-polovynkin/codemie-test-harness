@@ -24,10 +24,27 @@ Tests cover:
 import pytest
 from hamcrest import assert_that, equal_to, is_not, empty
 
+from codemie_test_harness.tests.test_data.mcp_secret_masking_test_data import (
+    build_cli_server,
+)
 from codemie_test_harness.tests.test_data.mcp_server_test_data import FETCH_MCP_SERVER
 from codemie_test_harness.tests.ui.pageobject.assistants.assistants_page import (
     AssistantsPage,
 )
+from codemie_test_harness.tests.ui.pageobject.assistants.create_edit_assistant_page import (
+    CreateEditAssistantPage,
+)
+from codemie_test_harness.tests.ui.test_data.assistant_test_data import (
+    AssistantPopUpMessages,
+)
+from codemie_test_harness.tests.ui.test_data.mcp_secret_masking_test_data import (
+    CLI_MCP_TOOL_LABEL,
+    masked_mcp_json_config,
+    masked_secrets_message,
+    mcp_json_config,
+)
+from codemie_test_harness.tests.utils.base_utils import get_random_name
+from codemie_test_harness.tests.utils.mcp_secret_utils import find_server
 
 
 @pytest.mark.assistant
@@ -249,4 +266,147 @@ def test_add_global_mcp_from_catalog_preserves_inheritance(page, assistant, clie
         equal_to(False),
         f"Expected use_custom_config=False (Global mode) but got "
         f"use_custom_config={mcp_entries[0].use_custom_config}",
+    )
+
+
+@pytest.mark.prod_regression
+@pytest.mark.assistant
+@pytest.mark.mcp
+@pytest.mark.ui
+def test_saved_mcp_server_test_and_tools_work_without_reentering_secrets(
+    page, assistant
+):
+    """The editor of a saved server shows its secrets masked; Test, Select Tools and an
+    untouched save all work without entering them again."""
+    # @case assistant-responses-return-inline-mcp_TC_013
+    server = build_cli_server()
+    test_assistant = assistant(mcp_server=server)
+
+    assistants_page = AssistantsPage(page)
+    assistants_page.navigate_to()
+    assistants_page.search_assistants(test_assistant.name)
+    edit_page = assistants_page.click_assistant_edit(test_assistant.name)
+    edit_page.mcp_servers.expand_mcp_servers_accordion()
+    edit_page.mcp_servers.open_configured_mcp_server_editor(server.name)
+
+    edit_page.mcp_servers.click_mcp_config_test_integration()
+    edit_page.mcp_servers.should_have_mcp_config_test_succeeded()
+    edit_page.mcp_servers.click_mcp_config_next()
+    edit_page.mcp_servers.should_have_mcp_tool_listed(CLI_MCP_TOOL_LABEL)
+    edit_page.mcp_servers.click_mcp_tools_cancel()
+
+    edit_page.click_save()
+    edit_page.should_see_toast_message(
+        AssistantPopUpMessages.ASSISTANT_UPDATED_SUCCESS.value
+    )
+    assistants_page.navigate_to()
+    assistants_page.search_assistants(test_assistant.name)
+    view_page = assistants_page.click_assistant_view(test_assistant.name)
+    view_page.should_see_toolkit_contains("MCP", server.name)
+
+
+@pytest.mark.prod_regression
+@pytest.mark.assistant
+@pytest.mark.mcp
+@pytest.mark.ui
+def test_masked_mcp_server_test_with_changed_destination_shows_backend_error(
+    page, assistant
+):
+    """Test Integration of a saved server whose destination changed while its secrets
+    stay masked shows the backend message naming the server and fields."""
+    # @case assistant-responses-return-inline-mcp_TC_014
+    server = build_cli_server()
+    test_assistant = assistant(mcp_server=server)
+
+    assistants_page = AssistantsPage(page)
+    assistants_page.navigate_to()
+    assistants_page.search_assistants(test_assistant.name)
+    edit_page = assistants_page.click_assistant_edit(test_assistant.name)
+    edit_page.mcp_servers.expand_mcp_servers_accordion()
+    edit_page.mcp_servers.open_configured_mcp_server_editor(server.name)
+    edit_page.mcp_servers.fill_mcp_config_json(
+        masked_mcp_json_config(server, changed_destination=True)
+    )
+    edit_page.mcp_servers.click_mcp_config_test_integration()
+
+    edit_page.mcp_servers.should_show_message(masked_secrets_message(server))
+
+
+@pytest.mark.prod_regression
+@pytest.mark.assistant
+@pytest.mark.mcp
+@pytest.mark.ui
+def test_masked_mcp_server_update_with_changed_destination_shows_backend_error(
+    page, assistant, client
+):
+    """Saving an assistant whose server changed its destination while its secrets stay
+    masked shows the backend message naming the server and fields; nothing is saved."""
+    # @case assistant-responses-return-inline-mcp_TC_014
+    server = build_cli_server()
+    test_assistant = assistant(mcp_server=server)
+
+    assistants_page = AssistantsPage(page)
+    assistants_page.navigate_to()
+    assistants_page.search_assistants(test_assistant.name)
+    edit_page = assistants_page.click_assistant_edit(test_assistant.name)
+    edit_page.mcp_servers.expand_mcp_servers_accordion()
+    edit_page.mcp_servers.open_configured_mcp_server_editor(server.name)
+    edit_page.mcp_servers.fill_mcp_config_json(
+        masked_mcp_json_config(server, changed_destination=True)
+    )
+    edit_page.mcp_servers.click_mcp_config_next()
+    edit_page.mcp_servers.click_mcp_tools_save()
+    edit_page.click_save()
+
+    edit_page.mcp_servers.should_show_message(masked_secrets_message(server))
+    stored = find_server(
+        client.assistants.get(test_assistant.id).mcp_servers, server.name
+    )
+    assert_that(
+        stored.config.args,
+        equal_to(server.config.args),
+        "the refused update must leave the stored server's arguments as they were",
+    )
+
+
+@pytest.mark.prod_regression
+@pytest.mark.assistant
+@pytest.mark.mcp
+@pytest.mark.ui
+def test_masked_mcp_server_create_shows_backend_error(
+    page, assistant_utils, cleanup_cloned_assistants
+):
+    """Creating an assistant whose new server holds a masked secret shows the backend
+    message naming the server and fields; no assistant is created."""
+    # @case assistant-responses-return-inline-mcp_TC_014
+    server = build_cli_server()
+    assistant_name = get_random_name()
+    # Deleted after the test only if the create was wrongly accepted.
+    cleanup_cloned_assistants.append(assistant_name)
+
+    create_page = CreateEditAssistantPage(page)
+    create_page.navigate_to()
+    create_page.fill_name(assistant_name)
+    create_page.fill_description("Assistant with a masked MCP secret")
+    create_page.fill_system_prompt("Act as a helpful assistant.")
+    create_page.mcp_servers.expand_mcp_servers_accordion()
+    create_page.mcp_servers.click_mcp_manual_setup()
+    create_page.mcp_servers.fill_mcp_config_name(server.name)
+    create_page.mcp_servers.fill_mcp_config_description(server.description)
+    create_page.mcp_servers.fill_mcp_config_json(mcp_json_config(server))
+    create_page.mcp_servers.click_mcp_config_next()
+    create_page.mcp_servers.select_mcp_tool(CLI_MCP_TOOL_LABEL)
+    create_page.mcp_servers.click_mcp_tools_add()
+    # The added server's env is replaced with masks before the assistant is saved.
+    create_page.mcp_servers.open_configured_mcp_server_editor(server.name)
+    create_page.mcp_servers.fill_mcp_config_json(masked_mcp_json_config(server))
+    create_page.mcp_servers.click_mcp_config_next()
+    create_page.mcp_servers.click_mcp_tools_save()
+    create_page.click_save()
+
+    create_page.mcp_servers.should_show_message(masked_secrets_message(server))
+    assert_that(
+        assistant_utils.get_assistants(filters={"search": assistant_name}),
+        empty(),
+        "a refused create must not save the assistant",
     )

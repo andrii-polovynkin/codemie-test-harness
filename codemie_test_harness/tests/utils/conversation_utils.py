@@ -48,6 +48,10 @@ class ConversationUtils(BaseUtils):
     def get_conversation_by_assistant_id(self, assistant_id: str):
         return self.client.conversations.list_by_assistant_id(assistant_id)
 
+    def export_conversation(self, conversation_id: str) -> dict:
+        """The conversation as its JSON export: ``assistants`` and ``history``."""
+        return self.client.conversations.export(conversation_id)
+
     def get_conversation_by_id(self, conversation_id: str) -> requests.Response:
         return self.client.conversations.get_conversation(conversation_id)
 

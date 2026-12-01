@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import json
 import logging
 import uuid
 from pathlib import Path
@@ -20,6 +21,7 @@ from typing import Optional
 from pydantic import Field
 
 from codemie_sdk.models.assistant import (
+    Assistant,
     AssistantChatRequest,
     AssistantCreateRequest,
     AssistantUpdateRequest,
@@ -28,6 +30,7 @@ from codemie_sdk.models.assistant import (
     ExportAssistantPayload,
     ReactionRequest,
     ToolPermissionsConfig,
+    VirtualAssistantChatRequest,
 )
 from codemie_sdk.models.conversation import ConversationMetrics
 from codemie_test_harness.tests import (
@@ -407,6 +410,17 @@ class AssistantUtils(BaseUtils):
     ):
         return self.client.assistants.chat(assistant_id=assistant.id, request=request)
 
+    def ask_virtual_assistant(self, llm_model_type: str, mcp_servers, text: str):
+        """Ask an inline (virtual) assistant defined by its model and MCP servers only."""
+        request = VirtualAssistantChatRequest(
+            system_prompt="Act as a helpful assistant",
+            llm_model_type=llm_model_type,
+            mcp_servers=list(mcp_servers),
+            text=text,
+            content_raw=f"<p>{text}</p>",
+        )
+        return self.client.assistants.ask_virtual(request)
+
     def upload_file_to_chat(self, file_path: Path):
         return self.client.assistants.upload_file_to_chat(file_path)
 
@@ -513,6 +527,21 @@ class AssistantUtils(BaseUtils):
         params = {"project": project} if project else None
         return self._raw_api().get(f"/v1/assistants/slug/{slug}", params=params)
 
+    def list_assistants_response(self, minimal_response: bool, filters: dict):
+        """Raw ``GET /v1/assistants`` response for the filters, visible-to-user scope.
+
+        A minimal-response entry parses into a model without ``mcp_servers``, so a test that
+        checks what such an entry carries reads the body itself.
+        """
+        params = {
+            "minimal_response": minimal_response,
+            "filters": json.dumps(filters),
+            "scope": "visible_to_user",
+            "page": 0,
+            "per_page": 10,
+        }
+        return self._raw_api().get("/v1/assistants", params=params)
+
     def _raw_api(self) -> RequestHandler:
         return RequestHandler(API_DOMAIN, self.client.token, VERIFY_SSL)
 
@@ -525,6 +554,38 @@ class AssistantUtils(BaseUtils):
         return self.client.assistants.update(
             assistant_id=assistant_id, request=update_request
         )
+
+    def resave_assistant(self, assistant: Assistant, **changes):
+        """PUT an assistant back as a detail read returned it, with ``changes`` applied.
+
+        Every versioned and marketplace-reviewed field is sent as read, so the request
+        changes nothing but ``changes``. A read masks inline MCP secrets, so
+        ``mcp_servers`` carries the masks unless ``changes`` replaces it.
+        """
+        fields = {
+            "name": assistant.name,
+            "description": assistant.description,
+            "system_prompt": assistant.system_prompt,
+            "project": assistant.project,
+            "llm_model_type": assistant.llm_model_type,
+            "slug": assistant.slug,
+            "shared": assistant.shared,
+            "is_global": assistant.is_global,
+            "temperature": assistant.temperature,
+            "top_p": assistant.top_p,
+            "toolkits": assistant.toolkits,
+            "context": assistant.context,
+            "mcp_servers": assistant.mcp_servers,
+            "assistant_ids": assistant.assistant_ids,
+            "conversation_starters": assistant.conversation_starters,
+            "categories": [
+                category if isinstance(category, str) else category.id
+                for category in assistant.categories or []
+            ],
+            "prompt_variables": assistant.prompt_variables or [],
+        }
+        fields.update(changes)
+        return self.update_assistant(assistant.id, AssistantUpdateRequest(**fields))
 
     def move_assistant_to_project(self, assistant_id: str, project_name: str):
         """Move an assistant to another project, keeping every other field as stored.
@@ -720,7 +781,9 @@ class AssistantUtils(BaseUtils):
     def remove_reactions_from_assistant(self, assistant_id: str):
         return self.client.assistants.remove_reactions(assistant_id)
 
-    def clone_assistant_api(self, source_assistant_id: str):
+    def clone_assistant_api(
+        self, source_assistant_id: str, mcp_servers=None, name: Optional[str] = None
+    ):
         """Clone an assistant by POSTing to /v1/assistants with source_assistant_id set.
 
         This triggers backend clone tracking: a clone event is logged against the source
@@ -728,6 +791,8 @@ class AssistantUtils(BaseUtils):
 
         Args:
             source_assistant_id: ID of the assistant to clone.
+            mcp_servers: MCP servers of the clone, e.g. the source's as a read returned them.
+            name: Name of the clone; a random one when not given.
 
         Returns:
             The newly created (cloned) assistant object (AssistantCreateResponse).
@@ -735,7 +800,7 @@ class AssistantUtils(BaseUtils):
         llm_model_type = [row for row in self.client.llms.list() if row.default][
             0
         ].base_name
-        name = get_random_name()
+        name = name or get_random_name()
         request = _CloneAssistantRequest(
             name=name,
             slug=name,
@@ -744,5 +809,6 @@ class AssistantUtils(BaseUtils):
             project=PROJECT,
             llm_model_type=llm_model_type,
             source_assistant_id=source_assistant_id,
+            mcp_servers=list(mcp_servers or []),
         )
         return self.client.assistants.create(request)

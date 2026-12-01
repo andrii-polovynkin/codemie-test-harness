@@ -466,6 +466,7 @@ class MarketplaceSubmitter:
             conversation_starters=submission.conversation_starters,
             project_name=self.project,
             mcp_servers=submission.mcp_servers,
+            assistant_ids=submission.assistant_ids,
         )
         return SubmittedAssistant(
             id=created.id,

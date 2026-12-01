@@ -3316,13 +3316,14 @@ def draft_assistant(
 ):
     """Factory: an assistant of the submitter that was never published."""
 
-    def _create(name=None, categories=None, mcp_servers=None):
+    def _create(name=None, categories=None, mcp_servers=None, assistant_ids=None):
         assistant = marketplace_submitter.create_assistant(
             build_marketplace_submission(
                 marketplace_core_gates,
                 name=name,
                 categories=categories,
                 mcp_servers=mcp_servers,
+                assistant_ids=assistant_ids,
             )
         )
         marketplace_assistants_to_delete.append(assistant)
@@ -3390,8 +3391,10 @@ def approved_assistant(
     background after the approval, and the UI tests look for the card straight away.
     """
 
-    def _create(name=None, categories=None):
-        assistant = pending_assistant(name=name, categories=categories)
+    def _create(name=None, categories=None, mcp_servers=None):
+        assistant = pending_assistant(
+            name=name, categories=categories, mcp_servers=mcp_servers
+        )
         version = marketplace_management_utils.get_detail(
             assistant.id
         ).marketplace_version
