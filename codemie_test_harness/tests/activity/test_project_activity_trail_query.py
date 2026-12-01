@@ -28,7 +28,7 @@ import math
 import pytest
 from hamcrest import (
     assert_that,
-    contains_inanyorder,
+    contains_exactly,
     contains_string,
     equal_to,
     greater_than,
@@ -291,8 +291,8 @@ def test_metadata_lists_only_event_types_present_in_the_project(
     )
     assert_that(
         metadata.categories,
-        contains_inanyorder(*PROJECT_ACTIVITY_CATEGORIES),
-        "all categories are listed",
+        contains_exactly(*PROJECT_ACTIVITY_CATEGORIES),
+        "all categories are listed, in alphabetical order",
     )
     assert_that(metadata.recording_enabled, is_(True))
 
