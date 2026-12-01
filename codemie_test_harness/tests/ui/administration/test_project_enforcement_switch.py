@@ -140,7 +140,6 @@ def trail_instance_id(cli_ui_world, project_utils) -> str:
 # @case project-admin-enforcement-switch-confirmation_TC_001
 @AS_ANY_ENFORCER
 @pytest.mark.parametrize("stored", [STORED_OFF, STORED_ON])
-@pytest.mark.oss_standalone
 @pytest.mark.project
 @pytest.mark.budget
 @pytest.mark.ui
@@ -188,7 +187,6 @@ def test_confirmed_enforcement_change_is_stored_and_survives_reopen(
 
 # @case project-admin-enforcement-switch-confirmation_TC_002
 @AS_GLOBAL_OR_PROJECT_ADMIN
-@pytest.mark.oss_standalone
 @pytest.mark.project
 @pytest.mark.budget
 @pytest.mark.ui
@@ -249,7 +247,6 @@ def test_confirmed_change_is_audited_with_the_acting_user(
 # @case project-admin-enforcement-switch-confirmation_TC_004
 @AS_GLOBAL_OR_PROJECT_ADMIN
 @pytest.mark.parametrize("stored", [STORED_OFF, STORED_ON])
-@pytest.mark.oss_standalone
 @pytest.mark.project
 @pytest.mark.budget
 @pytest.mark.ui
@@ -311,7 +308,6 @@ def test_cancel_stores_nothing_and_keeps_the_other_edits(
 # @case project-admin-enforcement-switch-confirmation_TC_008
 @AS_ANY_ENFORCER
 @pytest.mark.parametrize("stored", [STORED_OFF_UNCHANGED, STORED_ON_UNCHANGED])
-@pytest.mark.oss_standalone
 @pytest.mark.project
 @pytest.mark.budget
 @pytest.mark.ui
@@ -347,7 +343,6 @@ def test_save_without_enforcement_change_asks_no_confirmation(
 
 # @case project-admin-enforcement-switch-confirmation_TC_008
 @AS_GLOBAL_ADMIN
-@pytest.mark.oss_standalone
 @pytest.mark.project
 @pytest.mark.budget
 @pytest.mark.ui
@@ -386,7 +381,6 @@ def test_toggling_back_to_the_stored_value_asks_no_confirmation(
 
 # @case project-admin-enforcement-switch-confirmation_TC_007
 @AS_GLOBAL_ADMIN
-@pytest.mark.oss_standalone
 @pytest.mark.project
 @pytest.mark.budget
 @pytest.mark.ui
