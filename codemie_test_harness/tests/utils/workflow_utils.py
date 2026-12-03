@@ -20,6 +20,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
+
+from hamcrest import assert_that, equal_to
 import time
 
 
@@ -1176,6 +1178,30 @@ class WorkflowUtils(BaseUtils):
             for state in self._list_all_states(states_service)
             if state.name and row_name.fullmatch(state.name)
         ]
+
+    def get_all_state_rows(self, workflow_id: str, execution_id: str) -> list:
+        """Every execution-state row of the run, unfiltered, across all pages.
+
+        Use this for any "nothing else" claim (for example, no extra FAILED row).
+        Use ``get_state_rows`` (filtered by state name) for per-node row counts.
+        """
+        states_service = self.client.workflows.executions(workflow_id).states(
+            execution_id
+        )
+        return self._list_all_states(states_service)
+
+    @staticmethod
+    def assert_failed_rows(rows: list, expected_names: List[str]) -> None:
+        """Assert the names of the FAILED rows equal ``expected_names`` (order-insensitive, duplicates counted)."""
+        failed_names = sorted(
+            row.name for row in rows if row.status == WorkflowExecutionStatusEnum.FAILED
+        )
+        assert_that(
+            failed_names,
+            equal_to(sorted(expected_names)),
+            f"FAILED rows should be exactly {sorted(expected_names)}, got {failed_names}"
+            f" among {[(row.name, row.status) for row in rows]}",
+        )
 
     def get_state_row_output(
         self, workflow_id: str, execution_id: str, state_row_id: str
