@@ -54,6 +54,7 @@ from codemie_test_harness.tests import (
 from codemie_test_harness.tests.utils.base_utils import (
     BaseUtils,
     get_random_name,
+    poll_until,
     wait_for_entity,
 )
 from codemie_test_harness.tests.utils.http_utils import RequestHandler
@@ -267,16 +268,28 @@ class WorkflowUtils(BaseUtils):
         )
         execution_id = execution.execution_id
 
-        # Wait for state to appear
-        states_service = executions_service.states(execution_id)
-        state = wait_for_entity(
-            lambda: states_service.list(),
-            entity_name="AI/Run Thoughts",
+        self.wait_for_execution_to_stop(workflow, execution_id)
+
+        # A guardrail block marks the run FAILED before the failed row is written,
+        # so the row can be missing when the run stops.
+        rows = poll_until(
+            lambda: self.get_all_state_rows(workflow, execution_id),
+            lambda all_rows: any(
+                row.status == WorkflowExecutionStatusEnum.FAILED for row in all_rows
+            ),
+            timeout=30,
+        )
+        failed_rows = [
+            row for row in rows if row.status == WorkflowExecutionStatusEnum.FAILED
+        ]
+        assert_that(
+            len(failed_rows),
+            equal_to(1),
+            f"Expected exactly one FAILED row, got {[(row.name, row.status) for row in rows]}",
         )
 
-        error = states_service.get_output(state.id).output
-
-        return error
+        states_service = executions_service.states(execution_id)
+        return states_service.get_output(failed_rows[0].id).output
 
     def create_workflow_execution(
         self,
