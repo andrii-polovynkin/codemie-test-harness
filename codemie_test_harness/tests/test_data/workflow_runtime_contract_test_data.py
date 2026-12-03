@@ -87,16 +87,21 @@ def failing_script(output_field: str) -> dict:
     return {"output_field": output_field, "type": "script", "script": "1 / 0"}
 
 
-def transform_node(node_id: str, mappings: list, on_error: str = "fail"):
-    return CustomNodeModel(
-        id=node_id,
-        custom_node_id="transform_node",
-        config={
-            "input_source": "context_store",
-            "on_error": on_error,
-            "mappings": mappings,
-        },
-    )
+def transform_node(
+    node_id: str,
+    mappings: list,
+    on_error: str = "fail",
+    output_schema: Optional[dict] = None,
+):
+    """A transform node; ``output_schema`` is the node's own schema, left out when not given."""
+    config = {
+        "input_source": "context_store",
+        "on_error": on_error,
+        "mappings": mappings,
+    }
+    if output_schema is not None:
+        config["output_schema"] = output_schema
+    return CustomNodeModel(id=node_id, custom_node_id="transform_node", config=config)
 
 
 def transform_state(state_id: str, next_state: Optional[dict] = None, **contract):
