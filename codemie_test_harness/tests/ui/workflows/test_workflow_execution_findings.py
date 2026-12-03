@@ -27,18 +27,16 @@ from Transform nodes with constant mappings, so the findings do not depend on an
 """
 
 import logging
-from dataclasses import dataclass
 
 import pytest
-from codemie_sdk.models.workflow import ExecutionStatus, Workflow
-from hamcrest import assert_that, equal_to, is_, not_none
+from codemie_sdk.models.workflow import ExecutionStatus
+from hamcrest import assert_that, is_
 
 from codemie_test_harness.tests import PROJECT
 from codemie_test_harness.tests.ui.pageobject.login_page import LoginPage
 from codemie_test_harness.tests.ui.pageobject.workflows import (
     EditWorkflowPage,
     WorkflowDetailsPage,
-    WorkflowExecutionsPage,
 )
 from codemie_test_harness.tests.ui.test_data.workflow_execution_findings_test_data import (
     CAPPED_NOT_SHOWN,
@@ -98,68 +96,6 @@ from codemie_test_harness.tests.ui.test_data.workflow_execution_findings_test_da
 from codemie_test_harness.tests.utils.credentials_manager import CredentialsManager
 
 logger = logging.getLogger(__name__)
-
-FINAL_STATUSES = {
-    ExecutionStatus.SUCCEEDED,
-    ExecutionStatus.FAILED,
-    ExecutionStatus.ABORTED,
-    ExecutionStatus.INTERRUPTED,
-}
-# Transform-only runs finish in seconds; the margin covers a busy stand.
-RUN_TIMEOUT_SECONDS = 180
-
-
-@dataclass(frozen=True)
-class UiRun:
-    """A finished run started from the UI, with its execution view open."""
-
-    workflow: Workflow
-    execution_id: str
-    executions_page: WorkflowExecutionsPage
-
-
-@pytest.fixture
-def ui_run(page, workflow_factory, workflow_utils):
-    """Factory: create a workflow from YAML, start a run from the UI, wait until it ends
-    with ``expected_status`` and open its execution view.
-
-    Teardown deletes the executions it started; ``workflow_factory`` then deletes the
-    workflows, also when the test failed.
-    """
-    started = []
-
-    def _run(yaml_config: str, expected_status=ExecutionStatus.SUCCEEDED) -> UiRun:
-        workflow = workflow_factory(yaml_config)
-        executions_page = WorkflowExecutionsPage(page)
-        execution_id = executions_page.start_run_from_ui(workflow.id)
-        started.append((workflow.id, execution_id))
-
-        finished = workflow_utils.poll_execution_until_status(
-            workflow_utils.client.workflows.executions(workflow.id),
-            execution_id,
-            FINAL_STATUSES,
-            timeout=RUN_TIMEOUT_SECONDS,
-        )
-        assert_that(
-            finished,
-            not_none(),
-            f"run {execution_id} did not finish within {RUN_TIMEOUT_SECONDS}s",
-        )
-        assert_that(
-            finished.status,
-            equal_to(expected_status),
-            f"run {execution_id} ended with an unexpected status",
-        )
-        executions_page.navigate_to(workflow.id, execution_id)
-        return UiRun(workflow, execution_id, executions_page)
-
-    yield _run
-
-    for workflow_id, execution_id in started:
-        try:
-            workflow_utils.delete_workflow_execution(workflow_id, execution_id)
-        except Exception as e:
-            logger.warning(f"Failed to delete execution {execution_id}: {e}")
 
 
 @pytest.fixture
@@ -274,7 +210,7 @@ def test_findings_summary_shows_totals_and_selects_first_node_with_finding(ui_ru
 
 
 @pytest.fixture
-def run_with_findings(ui_run) -> UiRun:
+def run_with_findings(ui_run):
     """A finished warn-only run whose execution view shows the canvas badge of
     ``OUTPUT_FINDING_STATE_ID``, so the views checked next have findings to leave out."""
     run = ui_run(build_warn_findings_yaml())
