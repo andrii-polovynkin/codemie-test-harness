@@ -232,14 +232,41 @@ class ExecutionFindingsSection(BasePage):
         """Among the workflow's own states ``state_ids``, exactly ``names`` show 'Failed'.
 
         Each state has one row (it was not retried), so a failed state is not also shown
-        as succeeded. Rows the backend adds to every failed run, such as 'AI/Run Thoughts'
-        (workflow.py _handle_task_exception), are not workflow states and are not counted.
+        as succeeded. Rows the backend adds to a failed run besides the workflow's own
+        states (workflow.py _handle_task_exception) are not counted.
         """
         for state_id in state_ids:
             expect(self.row(state_id)).to_have_count(1)
             expect(
                 self.row(state_id).get_by_text(FAILED_ROW_STATUS, exact=True)
             ).to_have_count(1 if state_id in names else 0)
+        return self
+
+    @step
+    def should_have_exactly_one_failed_step(self, expected_name: str):
+        """Of all the steps of the run, exactly one shows 'Failed' and its row is ``expected_name``.
+
+        Counts every step row that shows 'Failed', whatever its name. The summary button and
+        the Starting Prompt button are not steps; the summary may show the run's own 'Failed'.
+        """
+        expect(self.node_rows.first).to_be_visible()
+        summary_text = (
+            self.summary_button.inner_text() if self.summary_button.count() else None
+        )
+        failed_rows = []
+        for row in self.node_rows.all():
+            text = row.inner_text()
+            if text == summary_text or text.startswith("Starting Prompt"):
+                continue
+            if FAILED_ROW_STATUS in text.split("\n"):
+                failed_rows.append(text)
+        assert len(failed_rows) == 1, (
+            f"expected exactly one failed step named '{expected_name}', "
+            f"got {len(failed_rows)}: {failed_rows}"
+        )
+        assert expected_name in failed_rows[0].split("\n"), (
+            f"the failed step is not '{expected_name}': {failed_rows[0]!r}"
+        )
         return self
 
     @step
