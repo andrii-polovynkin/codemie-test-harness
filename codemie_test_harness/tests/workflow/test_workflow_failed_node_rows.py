@@ -30,9 +30,11 @@ from codemie_sdk.models.workflow import ExecutionStatus
 from codemie_sdk.models.workflow_state import WorkflowExecutionStatusEnum
 
 from codemie_test_harness.tests.test_data.workflow_failed_node_test_data import (
+    ITERATOR_STATE,
     PRODUCE_STATE,
     SUMMARIZE_STATE,
     SUMMARY_FIELD,
+    iterator_missing_key_workflow,
     repro_workflow,
 )
 from codemie_test_harness.tests.test_data.workflow_runtime_contract_test_data import (
@@ -41,6 +43,8 @@ from codemie_test_harness.tests.test_data.workflow_runtime_contract_test_data im
 
 FAILED = WorkflowExecutionStatusEnum.FAILED
 SUCCEEDED = WorkflowExecutionStatusEnum.SUCCEEDED
+
+EXECUTION_ERROR_ROW = "Execution error"
 
 RED = pytest.mark.xfail(
     strict=True,
@@ -88,4 +92,33 @@ def test_failed_node_leaves_single_failed_row_with_earlier_node_succeeded(
             (SUMMARIZE_STATE, FAILED),
         ),
         "The run has one SUCCEEDED row for the first node, one FAILED row for the failing node, nothing else",
+    )
+
+
+# @case workflow-failed-node-rows_TC_002
+@RED
+@pytest.mark.workflow
+@pytest.mark.workflow_execution
+@pytest.mark.api
+def test_edge_routing_failure_records_one_execution_error_row(
+    workflow_utils, yaml_workflow
+):
+    workflow = yaml_workflow(iterator_missing_key_workflow())
+
+    execution_id = workflow_utils.start_execution(workflow.id, text_input())
+    execution = workflow_utils.wait_for_execution_to_stop(workflow.id, execution_id)
+
+    assert_that(
+        execution.status,
+        equal_to(ExecutionStatus.FAILED),
+        "The run fails: the transition iterates over a key the node did not write",
+    )
+    rows = workflow_utils.get_all_state_rows(workflow.id, execution_id)
+    assert_that(
+        [(row.name, row.status) for row in rows],
+        contains_inanyorder(
+            (ITERATOR_STATE, SUCCEEDED),
+            (EXECUTION_ERROR_ROW, FAILED),
+        ),
+        "The source node stays SUCCEEDED and the routing failure adds one FAILED execution error row",
     )
