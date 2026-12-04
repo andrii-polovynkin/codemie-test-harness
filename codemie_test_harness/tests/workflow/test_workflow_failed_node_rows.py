@@ -85,6 +85,7 @@ def test_failed_node_leaves_single_failed_row_with_earlier_node_succeeded(
         has_item(contains_string(f"Required field missing: {SUMMARY_FIELD}")),
         "The failed row records why the node failed",
     )
+    workflow_utils.assert_failed_rows(rows, [SUMMARIZE_STATE])
     assert_that(
         [(row.name, row.status) for row in rows],
         contains_inanyorder(
@@ -114,6 +115,7 @@ def test_edge_routing_failure_records_one_execution_error_row(
         "The run fails: the transition iterates over a key the node did not write",
     )
     rows = workflow_utils.get_all_state_rows(workflow.id, execution_id)
+    workflow_utils.assert_failed_rows(rows, [EXECUTION_ERROR_ROW])
     assert_that(
         [(row.name, row.status) for row in rows],
         contains_inanyorder(
