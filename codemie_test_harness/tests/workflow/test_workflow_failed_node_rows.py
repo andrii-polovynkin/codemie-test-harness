@@ -46,18 +46,8 @@ SUCCEEDED = WorkflowExecutionStatusEnum.SUCCEEDED
 
 EXECUTION_ERROR_ROW = "Execution error"
 
-RED = pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "Known defect: a failing node leaves more than one FAILED row, or a row named "
-        "other than the failing node. Strict: XPASS fails the run once the product is fixed."
-    ),
-)
-
 
 # @case workflow-failed-node-rows_TC_001
-@RED
 @pytest.mark.workflow
 @pytest.mark.workflow_execution
 @pytest.mark.api
@@ -97,7 +87,6 @@ def test_failed_node_leaves_single_failed_row_with_earlier_node_succeeded(
 
 
 # @case workflow-failed-node-rows_TC_002
-@RED
 @pytest.mark.workflow
 @pytest.mark.workflow_execution
 @pytest.mark.api

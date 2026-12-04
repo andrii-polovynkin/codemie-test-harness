@@ -27,15 +27,7 @@ from codemie_test_harness.tests.test_data.workflow_failed_node_test_data import 
     repro_workflow_yaml,
 )
 
-RED = pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="A failed node is shown as more than one Failed step, one of them named "
-    "differently from the node.",
-)
 
-
-@RED
 @pytest.mark.workflow
 @pytest.mark.workflow_execution
 @pytest.mark.ui
