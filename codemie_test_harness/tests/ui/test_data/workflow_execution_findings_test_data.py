@@ -117,8 +117,8 @@ STRICT_FAILURE_REASON = (
     f"Contract input check failed for state '{STRICT_STATE_ID}' (1 finding(s))"
 )
 STRICT_RUN_SUMMARY = "1 contract finding on 1 node"
-# The workflow's own states. A failed run can also show rows the backend adds for the failure
-# (workflow.py _handle_task_exception); those are not workflow states.
+# The workflow's own states. A failed run can also show rows the backend adds for the
+# failure; those are not workflow states.
 STRICT_WORKFLOW_STATE_IDS = [STRICT_PREP_STATE_ID, STRICT_STATE_ID]
 
 # ---------------------------------------------------------------------------

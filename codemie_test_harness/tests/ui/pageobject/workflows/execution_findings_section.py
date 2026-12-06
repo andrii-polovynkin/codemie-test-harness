@@ -233,7 +233,7 @@ class ExecutionFindingsSection(BasePage):
 
         Each state has one row (it was not retried), so a failed state is not also shown
         as succeeded. Rows the backend adds to a failed run besides the workflow's own
-        states (workflow.py _handle_task_exception) are not counted.
+        states are not counted.
         """
         for state_id in state_ids:
             expect(self.row(state_id)).to_have_count(1)
