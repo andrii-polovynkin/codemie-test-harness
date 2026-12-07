@@ -198,7 +198,9 @@ class ProjectActivityHistoryModal(BasePage):
     @step
     def sort_oldest_first(self):
         """Choose 'Oldest first' in the Sort filter."""
-        self.filter_control("Sort").click()
+        # The "Sort" label names PrimeReact's hidden keyboard input, which a pointer click
+        # cannot reach; the visible dropdown is the root that keeps the id.
+        self.dialog.locator("#activity-history-sort-dir").click()
         self.page.get_by_role("option", name="Oldest first", exact=True).click()
         return self
 
